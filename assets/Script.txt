@@ -1,0 +1,132 @@
+﻿param(
+    [string]$installerPath = "\\Uomz-bkup2\ITNEWS\Zabbix\zabbix_agent-7.4.6-windows-amd64-openssl.msi",
+    [string]$zabbixServer = "172.17.195.125",
+    [string]$agentPort = "10050",
+    [string]$hostname = "***"
+)
+
+# Включение подробного вывода для отладки
+Set-PSDebug -Trace 1
+#\$VerbosePreference = "Continue"
+#\$DebugPreference = "Continue"
+
+Write-Host "======================================"
+Write-Host "НАЧАЛО ВЫПОЛНЕНИЯ СКРИПТА УСТАНОВКИ"
+Write-Host "======================================"
+Write-Host "Параметры скрипта:"
+Write-Host "  installerPath: \$installerPath"
+Write-Host "  zabbixServer: \$zabbixServer"
+Write-Host "  agentPort: \$agentPort"
+Write-Host "  hostname: \$hostname"
+Write-Host "======================================"
+
+try {
+        Write-Host "[ШАГ 1] Проверка прав администратора..."
+        \$isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()
+        ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+    if (-not $isAdmin) {
+        Write-Host "Требуются права администратора."
+        exit 1
+    }
+    Write-Host "  Права администратора подтверждены"
+
+    Write-Host "[ШАГ 2] Проверка существования установщика: \$installerPath"
+    if (-not (Test-Path \$installerPath)) {
+        Write-Host "ОШИБКА: Установщик не найден по пути \$installerPath"
+        exit 1
+    }
+    Write-Host "  Установщик найден"
+
+    Write-Host "[ШАГ 3] Проверка наличия Zabbix Agent..."
+    \$service = Get-Service -Name "Zabbix Agent","Zabbix Agent 2" -ErrorAction SilentlyContinue | Select-Object -First 1
+
+    if (\$service) {
+        Write-Host "  Найдена существующая установка Zabbix Agent (статус: \$(\$service.Status))"
+        Write-Host "  Остановка текущей версии Zabbix Agent..."
+        Stop-Service -Name "Zabbix Agent" -ErrorAction SilentlyContinue -Force
+        Write-Host "  Сервис остановлен"
+        Start-Sleep -Seconds 2
+    } else {
+        Write-Host "  Предыдущая установка не обнаружена"
+    }
+
+    Write-Host "[ШАГ 4] Запуск установки MSI из: \$installerPath"
+    
+    # Установка с параметрами
+    \$msiArguments = @(
+        "/I",
+        "`"\$installerPath`"",
+        "/qn",
+        "/norestart",
+        "SERVER=\$zabbixServer",
+        "HOSTNAME=\$hostname",
+        "LISTENPORT=\$agentPort"
+    )
+    
+    Write-Host "  Команда установки: msiexec.exe \$(\$msiArguments -join ' ')"
+    Write-Host "  Запуск процесса установки..."
+    \$process = Start-Process -FilePath "msiexec.exe" -ArgumentList \$msiArguments -PassThru -Wait
+    Write-Host "  Процесс установки завершен (код: \$(\$process.ExitCode))"
+    
+    if (\$process.ExitCode -eq 0) {
+        Write-Host "[ШАГ 5] Установка успешно завершена"
+        
+        # Ожидание инициализации сервиса
+        Write-Host "  Ожидание инициализации сервиса (3 сек)..."
+        Start-Sleep -Seconds 3
+        
+        # Запуск сервиса
+        Write-Host "[ШАГ 6] Запуск сервиса Zabbix Agent..."
+        Start-Service -Name "Zabbix Agent" -ErrorAction SilentlyContinue
+        Write-Host "  Ожидание запуска (2 сек)..."
+        Start-Sleep -Seconds 2
+        
+        # Проверка статуса
+        Write-Host "[ШАГ 7] Проверка статуса сервиса..."
+        \$service = Get-Service -Name "Zabbix Agent" -ErrorAction SilentlyContinue
+        if (\$service.Status -eq "Running") {
+            Write-Host "======================================"
+            Write-Host "УСТАНОВКА ЗАВЕРШЕНА УСПЕШНО"
+            Write-Host "======================================"
+            Write-Host "Hostname: \$hostname"
+            Write-Host "Server: \$zabbixServer"
+            Write-Host "Listen Port: \$agentPort"
+            Write-Host "Статус сервиса: Running"
+            Write-Host "======================================"
+            exit 0
+        } else {
+            Write-Host "======================================"
+            Write-Host "ПРЕДУПРЕЖДЕНИЕ"
+            Write-Host "======================================"
+            Write-Host "Zabbix Agent установлен, но статус: \$(\$service.Status)"
+            Write-Host "======================================"
+            exit 0
+        }
+    } else {
+        Write-Host "======================================"
+        Write-Host "ОШИБКА УСТАНОВКИ"
+        Write-Host "======================================"
+        Write-Host "Код ошибки MSI: \$(\$process.ExitCode)"
+        Write-Host "======================================"
+        exit \$process.ExitCode
+    }
+}
+catch {
+    Write-Host "======================================"
+    Write-Host "КРИТИЧЕСКАЯ ОШИБКА"
+    Write-Host "======================================"
+    Write-Host "Ошибка при установке: \$_"
+    Write-Host "Тип исключения: \$($_.Exception.GetType.FullName)"
+    Write-Host "Сообщение: \$($_.Exception.Message)"
+    Write-Host "Stack Trace:"
+    Write-Host \$_.ScriptStackTrace
+    Write-Host "======================================"
+    exit 1
+}
+finally {
+    Set-PSDebug -Trace 0
+    Write-Host "======================================"
+    Write-Host "КОНЕЦ ВЫПОЛНЕНИЯ СКРИПТА"
+    Write-Host "======================================"
+}
