@@ -17,6 +17,18 @@ class CommandsProcess {
     return '\\\\$path';
   }
 
+  /// Запуск Zabbix Agent на удалённом ПК
+  Future<String> startZabbixAgent(String remoteHost) async {
+    try {
+      final result = await Process.run('psexec.exe', [
+        '$remoteHost net start "Zabbix Agent',
+      ]);
+      return result.stdout.toString();
+    } catch (e) {
+      return "Ошибка при запуске агента на Windows сервере $remoteHost : $e";
+    }
+  }
+
   Future<void> installZabbixAgentOnRemotePC(
     String remoteHost,
     String zabbixServerAddress,

@@ -4,6 +4,7 @@ import 'package:flutter_windows_console/data/commands_process.dart';
 import 'package:flutter_windows_console/data/data_process.dart';
 import 'package:flutter_windows_console/widgets/components/check_zabbix_button.dart';
 import 'package:flutter_windows_console/widgets/components/install_zabbix_button.dart';
+import 'package:flutter_windows_console/widgets/components/start_zabbix_button.dart';
 import 'package:flutter_windows_console/widgets/components/uinstall_zabbix_button.dart';
 
 class InstallZabbixAgentWidget extends StatefulWidget {
@@ -120,6 +121,12 @@ class _InstallZabbixAgentWidgetState extends State<InstallZabbixAgentWidget> {
                 Expanded(
                   child: CheckZabbixButton(
                     nameServerController: _nameServerForAgent,
+                  ),
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: StartZabbixButton(
+                    remoteHostController: _nameServerForAgent,
                   ),
                 ),
                 SizedBox(width: 8),
